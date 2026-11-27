@@ -1,0 +1,6 @@
+# Files that run on the TV must keep Unix line endings, even on Windows checkouts.
+*.sh            text eol=lf
+tv-root/**      text eol=lf
+dist/*.html     text eol=lf
+*.c             text eol=lf
+*.h             text eol=lf

@@ -1,0 +1,66 @@
+#!/bin/sh
+
+echo 'Content-Type: application/json'
+echo 'Cache-Control: no-store'
+echo
+
+UPTIME=`cut -d. -f1 /proc/uptime 2>/dev/null`
+MEM_TOTAL=`awk '/^MemTotal:/ {print $2}' /proc/meminfo`
+MEM_FREE=`awk '/^MemFree:/ {print $2}' /proc/meminfo`
+DATA_FREE=`df -k /data 2>/dev/null | awk 'NR == 2 {print $4}'`
+SSH_UP=false
+
+if netstat -lnt 2>/dev/null | grep -q ':2222 '; then
+    SSH_UP=true
+fi
+
+DEFAULT_IF=$(/sbin/route -n 2>/dev/null | awk '$1 == "0.0.0.0" {if (!found || $5 < metric) {iface=$8; metric=$5; found=1}} END {print iface}')
+case "$DEFAULT_IF" in eth0|eth1|ppp[0-9]*) ;; *) DEFAULT_IF=none;; esac
+IP=$(/sbin/ifconfig "$DEFAULT_IF" 2>/dev/null | grep -o 'inet addr:[0-9.]*' | cut -d: -f2)
+IP=${IP:-unknown}
+USB_UP=false
+USB_MODE=direct
+if [ -f /data/codex-ssh/usb-ethernet.pid ]; then
+    USB_PID=$(cat /data/codex-ssh/usb-ethernet.pid)
+    case "$USB_PID" in ''|*[!0-9]*) ;; *)
+        USB_CMD=$(tr '\000' ' ' < "/proc/$USB_PID/cmdline" 2>/dev/null)
+        case "$USB_CMD" in
+            '/data/codex-runtime/mb120_ecm --bridge '*) USB_UP=true;;
+            '/data/codex-runtime/mb120_ecm --lan '*) USB_UP=true; USB_MODE=lan;;
+        esac
+        ;;
+    esac
+fi
+
+# Link state published by the userspace bridge (key=value, refreshed every few seconds).
+USB_LINK=null
+USB_SPEED=0
+STATS=/tmp/mb120-usb-ethernet.stats
+if [ "$USB_UP" = true ] && [ -f "$STATS" ]; then
+    case "$(sed -n 's/^link=//p' "$STATS")" in 1) USB_LINK=true;; 0) USB_LINK=false;; esac
+    SPEED_BPS=$(sed -n 's/^speed_bps=//p' "$STATS")
+    case "$SPEED_BPS" in ''|*[!0-9]*) ;; *) USB_SPEED=$((SPEED_BPS / 1000000));; esac
+fi
+
+# App launching (Netflix/YouTube) goes through the middleware's DIAL server.
+# It is healthy only while aurora.elf itself owns the listening socket.
+DIAL_UP=false
+if [ -x /data/codex-runtime/busybox ] && /data/codex-runtime/busybox netstat -lntp 2>/dev/null | grep ':56789 ' | grep -q '/aurora.elf'; then
+    DIAL_UP=true
+fi
+
+NETWATCH_UP=false
+if [ -f /data/codex-ssh/netwatch.pid ]; then
+    NW_PID=`cat /data/codex-ssh/netwatch.pid 2>/dev/null`
+    if [ -n "$NW_PID" ] && kill -0 "$NW_PID" 2>/dev/null; then
+        NETWATCH_UP=true
+    fi
+fi
+
+CPU_LOAD=`cut -d' ' -f1 /proc/loadavg 2>/dev/null`
+CPU_LOAD=${CPU_LOAD:-0}
+
+KERNEL=`uname -r 2>/dev/null`
+KERNEL=${KERNEL:-unknown}
+
+echo "{\"uptimeSeconds\":${UPTIME:-0},\"memoryTotalKb\":${MEM_TOTAL:-0},\"memoryFreeKb\":${MEM_FREE:-0},\"dataFreeKb\":${DATA_FREE:-0},\"sshReady\":$SSH_UP,\"ip\":\"$IP\",\"netwatchRunning\":$NETWATCH_UP,\"cpuLoad\":\"$CPU_LOAD\",\"kernelVersion\":\"$KERNEL\",\"defaultInterface\":\"$DEFAULT_IF\",\"usbEthernetRunning\":$USB_UP,\"usbEthernetMode\":\"$USB_MODE\",\"usbLink\":$USB_LINK,\"usbSpeedMbps\":$USB_SPEED,\"appLaunchReady\":$DIAL_UP}"
