@@ -1,0 +1,99 @@
+#!/bin/sh
+# Fire TV Stick apps for the home screen, over the stick's network ADB.
+#   ?op=apps            installed launcher apps (cached on the TV)
+#   ?op=refresh         re-read the app list from the stick
+#   ?op=launch&pkg=PKG  open PKG on the stick and switch the TV to HDMI 4
+#   ?op=park            silence the stick behind the home screen
+# The stick is found again by its DIAL UUID if its address changes.
+
+BB=/data/codex-runtime/busybox
+ADB=/data/codex-runtime/mb120_adb
+KEY=/data/codex-ssh/firetv.adbkey
+CONF=/data/codex-ssh/firetv.conf
+CACHE=/data/codex-ssh/firetv-apps.txt
+HDMI_INDEX=10
+PARK='com.amazon.ftv.screensaver/androidx.test.core.app.InstrumentationActivityInvoker$EmptyActivity'
+
+reply() {
+    echo 'Content-Type: application/json'
+    echo 'Cache-Control: no-store'
+    echo
+    echo "$1"
+}
+
+HOST=$(cut -d' ' -f1 "$CONF" 2>/dev/null)
+UUID=$(cut -d' ' -f2 "$CONF" 2>/dev/null)
+case "$HOST" in ''|*[!0-9.]*) reply '{"ok":false,"error":"Fire TV not configured"}'; exit 0;; esac
+
+adb() {
+    $ADB "$KEY" "$HOST:5555" "$1" shell "$2" 2>/dev/null
+    RC=$?
+    if [ "$RC" = 3 ] && [ -n "$UUID" ]; then
+        # Unreachable: rediscover after a DHCP change, then retry once.
+        WIFI=$($BB ip -4 addr show eth1 2>/dev/null | sed -n 's/.*inet \([0-9.]*\).*/\1/p' | head -1)
+        NEW=$([ -n "$WIFI" ] && $ADB --find-dial "$UUID" "$WIFI")
+        case "$NEW" in ''|*[!0-9.]*) return 3;; esac
+        if [ "$NEW" != "$HOST" ]; then
+            HOST=$NEW
+            printf '%s %s\n' "$HOST" "$UUID" > "$CONF.next" && mv "$CONF.next" "$CONF"
+        fi
+        $ADB "$KEY" "$HOST:5555" "$1" shell "$2" 2>/dev/null
+        RC=$?
+    fi
+    return $RC
+}
+
+refresh() {
+    LIST=$(adb 20 'cmd package query-activities --brief -a android.intent.action.MAIN -c android.intent.category.LEANBACK_LAUNCHER') || return 1
+    printf '%s\n' "$LIST" | tr -d '\r' | sed -n 's/^ *\([A-Za-z0-9_.]*\/[A-Za-z0-9_.$]*\)$/\1/p' > "$CACHE.next"
+    [ -s "$CACHE.next" ] && mv "$CACHE.next" "$CACHE"
+}
+
+apps_json() {
+    printf '{"ok":true,"apps":['
+    sed 's/\(.*\)\/\(.*\)/{"pkg":"\1","cmp":"\1\/\2"}/' "$CACHE" | tr '\n' ',' | sed 's/,$//'
+    printf ']}\n'
+}
+
+OP=$(echo "$QUERY_STRING" | sed -n 's/.*op=\([a-z]*\).*/\1/p')
+case "$OP" in
+    apps)
+        if [ ! -s "$CACHE" ]; then refresh || { reply '{"ok":false,"error":"Fire TV unreachable"}'; exit 0; }
+        elif [ -n "$($BB find "$CACHE" -mmin +360 2>/dev/null)" ]; then
+            # Stale: answer from cache now, update in the background.
+            ( refresh ) </dev/null >/dev/null 2>&1 &
+        fi
+        reply "$(apps_json)"
+        ;;
+    refresh)
+        if refresh; then reply "$(apps_json)"; else reply '{"ok":false,"error":"Fire TV unreachable"}'; fi
+        ;;
+    launch)
+        PKG=$(echo "$QUERY_STRING" | sed -n 's/.*pkg=\([A-Za-z0-9_.]*\).*/\1/p')
+        [ -n "$PKG" ] || { reply '{"ok":false,"error":"missing app"}'; exit 0; }
+        CMP=$(grep "^$PKG/" "$CACHE" 2>/dev/null | head -1)
+        case "$CMP" in
+            ?*) START="am start -n $CMP" ;;
+            *)  START="monkey -p $PKG -c android.intent.category.LEANBACK_LAUNCHER 1" ;;
+        esac
+        # Switch input first so the picture is ready when the app opens.
+        printf 'SELECTSOURCE %s\n' "$HDMI_INDEX" | $BB nc -w 1 127.0.0.1 1986 >/dev/null 2>&1
+        if adb 15 "input keyevent KEYCODE_WAKEUP; $START" >/dev/null; then
+            reply "{\"ok\":true,\"pkg\":\"$PKG\"}"
+        else
+            reply '{"ok":false,"error":"Fire TV did not respond; showing HDMI 1"}'
+        fi
+        ( sleep 1; killall opera_omi ) </dev/null >/dev/null 2>&1 &
+        ;;
+    park)
+        # The TV shows the home page over the stick's HDMI input, so the stick's
+        # own home screen (autoplaying trailers) or a backgrounded app would be
+        # heard behind it. Park the stick on a blank, silent Amazon activity;
+        # launching any app from the home screen replaces it.
+        reply '{"ok":true}'
+        ( adb 10 "am start -n '$PARK'" ) </dev/null >/dev/null 2>&1 &
+        ;;
+    *)
+        reply '{"ok":false,"error":"unsupported"}'
+        ;;
+esac

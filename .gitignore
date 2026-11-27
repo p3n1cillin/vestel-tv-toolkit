@@ -1,0 +1,12 @@
+.sites-runtime/
+.runtime-cache/
+firmware/originals/
+.secrets/
+__pycache__/
+*.local.json
+
+# App banners copied from the Fire TV Stick (tools/Update-MB120AppLogos.py)
+dist/logos/
+scratch/
+.claude/
+tv.config.json

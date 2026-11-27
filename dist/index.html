@@ -1,0 +1,449 @@
+<!doctype html>
+<html>
+<head>
+  <meta charset="utf-8">
+  <meta http-equiv="X-UA-Compatible" content="IE=edge">
+  <meta name="viewport" content="width=device-width,initial-scale=1,user-scalable=no">
+  <title>Signal Home</title>
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%230b0f14'/%3E%3Cpath d='M16 40c6-14 26-14 32 0' fill='none' stroke='%239ee9db' stroke-width='6' stroke-linecap='round'/%3E%3Ccircle cx='32' cy='42' r='5' fill='%239ee9db'/%3E%3C/svg%3E">
+  <style>
+    /* Signal Home. ES5 + CSS for the TV's Opera (Chrome 44). 1rem = 16px at 1280x720.
+       App tiles are each app's own TV banner (dist/logos, from tools/Update-MB120AppLogos.py).
+       Focus changes are instant and tiles have no shadows: on this TV each animated frame or
+       shadowed tile adds hundreds of milliseconds between a key press and the screen updating. */
+    html { font-size:16px; }
+    html, body { width:100%; height:100%; margin:0; overflow:hidden; }
+    body { background:#0a0d12; background-image:radial-gradient(ellipse 90% 60% at 50% 0%,#151b24 0%,#0a0d12 70%); color:#f2f5f9;
+      font-family:"Roboto","Droid Sans","Segoe UI",Arial,sans-serif; -webkit-font-smoothing:antialiased; }
+    * { box-sizing:border-box; }
+    svg { display:block; }
+
+    .top { position:absolute; top:2.1rem; left:3.9rem; right:3.9rem; height:3rem; }
+    .clock { position:absolute; left:0; top:0; line-height:3rem; font-size:2.3rem; font-weight:300; letter-spacing:-.04rem; }
+    .date { position:absolute; left:0; top:3rem; color:#8793a0; font-size:.95rem; }
+    .chip { position:absolute; right:0; top:.25rem; width:2.6rem; height:2.6rem; border-radius:1.3rem; background:rgba(255,255,255,.07); color:#c9d1da; }
+    .chip svg { width:1.2rem; height:1.2rem; margin:.7rem auto 0; }
+    .chip.focused { background:#f2f5f9; color:#0a0d12; -webkit-transform:scale(1.12); transform:scale(1.12); }
+
+    /* Apps: a 5-column grid of 16:9 banners. Three rows show; more scroll. */
+    .apps { position:absolute; top:7.3rem; left:0; right:0; height:27.4rem; overflow:hidden; }
+    .grid { position:absolute; top:.75rem; left:3.9rem; width:72.2rem; }
+    .app { position:absolute; width:13.4rem; height:7.54rem; border-radius:.75rem; }
+    .face { position:absolute; top:0; left:0; right:0; bottom:0; border-radius:.75rem; overflow:hidden; background:#1c2430; }
+    .face img { display:block; width:100%; height:100%; }
+    .face span { display:none; position:absolute; left:0; right:0; top:50%; margin-top:-.8rem; height:1.6rem; line-height:1.6rem; text-align:center; font-size:1.2rem; font-weight:500; }
+    .face.plain span { display:block; }
+    .ring { position:absolute; top:-.28rem; left:-.28rem; right:-.28rem; bottom:-.28rem; border-radius:1rem; border:.2rem solid #f2f5f9; opacity:0; }
+    .app.focused { -webkit-transform:scale(1.07); transform:scale(1.07); z-index:2; }
+    .app.focused .ring { opacity:1; }
+    .note { position:absolute; top:3rem; left:3.9rem; right:3.9rem; color:#8793a0; font-size:1rem; }
+    .skel .face { background:#141a22; }
+
+    /* Inputs: a slim row of pills. */
+    .inputs { position:absolute; top:35.6rem; left:3.9rem; right:3.9rem; white-space:nowrap; }
+    .pill { display:inline-block; vertical-align:top; height:3.1rem; padding:0 1.3rem 0 1.05rem; margin-right:.8rem; border-radius:1.55rem; background:rgba(255,255,255,.07);
+      color:#d5dce4; font-size:1rem; line-height:3.1rem; }
+    .pill svg { display:inline-block; vertical-align:-.3rem; width:1.35rem; height:1.35rem; margin-right:.6rem; }
+    .pill.focused { background:#f2f5f9; color:#0a0d12; -webkit-transform:scale(1.07); transform:scale(1.07); }
+
+    /* Shown while the TV switches to the app or input. */
+    .launch { position:absolute; top:0; left:0; right:0; bottom:0; z-index:70; background:#0a0d12; display:none; }
+    .launch.show { display:block; }
+    .launch-art { position:absolute; left:50%; top:12.5rem; width:24rem; height:13.5rem; margin-left:-12rem; border-radius:1.1rem; overflow:hidden; }
+    .launch-art img { display:block; width:100%; height:100%; }
+    .launch-art.plain { background:#1c2430; text-align:center; line-height:13.5rem; font-size:2rem; font-weight:500; }
+    .spin { position:absolute; left:50%; top:29.5rem; width:1.8rem; height:1.8rem; margin-left:-.9rem; border-radius:50%; border:.18rem solid rgba(255,255,255,.18); border-top-color:#fff;
+      -webkit-animation:spin .8s linear infinite; animation:spin .8s linear infinite; }
+    @-webkit-keyframes spin { to { -webkit-transform:rotate(360deg); } }
+    @keyframes spin { to { transform:rotate(360deg); } }
+
+    .toast { position:absolute; left:50%; bottom:2rem; width:34rem; margin-left:-17rem; padding:.9rem 1.3rem; z-index:75; border-radius:1.6rem;
+      background:rgba(28,35,44,.97); color:#eef2f6; text-align:center; font-size:1rem; opacity:0; -webkit-transition:opacity .2s; transition:opacity .2s; }
+    .toast.show { opacity:1; }
+
+    .scrim { position:absolute; top:0; left:0; right:0; bottom:0; z-index:30; background:rgba(3,4,7,.62); display:none; }
+    .scrim.show { display:block; }
+    .sheet { position:absolute; top:0; right:0; bottom:0; width:28rem; z-index:40; padding:2.4rem 1.7rem; background:#121820; box-shadow:-1rem 0 3rem rgba(0,0,0,.4);
+      -webkit-transform:translateX(30rem); transform:translateX(30rem); }
+    .sheet.open { -webkit-transform:none; transform:none; }
+    .sheet h2 { margin:0 0 1.4rem 1rem; font-size:1.6rem; font-weight:500; }
+    .opt { position:relative; height:3.6rem; padding:0 1rem; margin-bottom:.3rem; border-radius:.8rem; line-height:3.6rem; font-size:1.02rem; }
+    .opt-value { position:absolute; right:1rem; top:0; color:#9aa7b5; font-size:.92rem; }
+    .opt-value b { display:inline-block; width:1.2rem; text-align:center; color:#5d6976; font-weight:400; }
+    .opt.focused { background:#f2f5f9; color:#0a0d12; }
+    .opt.focused .opt-value { color:#2f3a46; }
+    .opt.focused .opt-value b { color:#6b7784; }
+    .sheet-foot { position:absolute; left:2.7rem; right:2rem; bottom:1.8rem; color:#7d8996; font-size:.8rem; line-height:1.9; }
+    .dot { display:inline-block; width:.6rem; height:.6rem; margin:0 .3rem 0 .7rem; border-radius:50%; }
+    .dot.first { margin-left:0; }
+
+    .saver { position:absolute; top:0; left:0; right:0; bottom:0; z-index:80; background:#000; opacity:0; visibility:hidden;
+      -webkit-transition:opacity 1s,visibility 0s 1s; transition:opacity 1s,visibility 0s 1s; }
+    .saver.on { opacity:1; visibility:visible; -webkit-transition:opacity 1s; transition:opacity 1s; }
+    .saver-box { position:absolute; -webkit-transition:opacity 1.2s; transition:opacity 1.2s; }
+    .saver-time { font-size:6.4rem; font-weight:200; letter-spacing:-.2rem; color:rgba(242,245,249,.62); }
+    .saver-date { margin-top:.3rem; font-size:1.3rem; color:rgba(201,210,220,.4); }
+
+    .warmth { position:absolute; top:0; left:0; right:0; bottom:0; z-index:90; pointer-events:none; display:none; }
+    .warmth.l1 { display:block; background:rgba(255,170,40,.08); }
+    .warmth.l2 { display:block; background:rgba(255,150,25,.16); }
+    .warmth.l3 { display:block; background:rgba(255,130,10,.26); }
+  </style>
+</head>
+<body>
+  <header class="top">
+    <div class="clock" id="clock">--:--</div><div class="date" id="date"></div>
+    <span class="chip" id="chip-settings"><svg viewBox="0 0 24 24"><path d="M12 15.5a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7Z" fill="none" stroke="currentColor" stroke-width="2"/><path d="M19.4 13a7.6 7.6 0 0 0 0-2l2-1.6-2-3.4-2.4 1a7.4 7.4 0 0 0-1.7-1L15 3.5h-4l-.4 2.5a7.4 7.4 0 0 0-1.7 1l-2.4-1-2 3.4 2 1.6a7.6 7.6 0 0 0 0 2l-2 1.6 2 3.4 2.4-1a7.4 7.4 0 0 0 1.7 1l.4 2.5h4l.4-2.5a7.4 7.4 0 0 0 1.7-1l2.4 1 2-3.4Z" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/></svg></span>
+  </header>
+
+  <section class="apps" id="apps"></section>
+  <section class="inputs" id="inputs"></section>
+
+  <div class="launch" id="launch"><div class="launch-art" id="launch-art"></div><div class="spin"></div></div>
+  <div class="toast" id="toast" role="status"></div>
+  <div class="scrim" id="scrim"></div>
+
+  <aside class="sheet" id="settings-sheet" aria-label="Settings">
+    <h2>Settings</h2>
+    <div id="settings-list"></div>
+    <div class="sheet-foot">▲▼ choose · ◀ ▶ change · Back close<br>
+      <span class="dot first" style="background:#e53935"></span>Netflix<span class="dot" style="background:#43a047"></span>YouTube<span class="dot" style="background:#fdd835"></span>Disney+<span class="dot" style="background:#1e88e5"></span>Settings<br>
+      1–3 HDMI · 4 Fire TV · 0 Live TV</div>
+  </aside>
+
+  <div class="saver" id="saver"><div class="saver-box" id="saver-box"><div class="saver-time" id="saver-time"></div><div class="saver-date" id="saver-date"></div></div></div>
+  <div class="warmth" id="warmth"></div>
+
+  <script>
+  (function () {
+    var win = window, doc = document;
+    function $(id) { return doc.getElementById(id); }
+    function setClass(el, cls) { if (el && el.className !== cls) { el.className = cls; } }
+    function esc(s) { return String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;'); }
+    function pad(n) { return n < 10 ? '0' + n : '' + n; }
+    function load(key, fallback) {
+      try { var v = win.localStorage.getItem('signal.' + key); return v === null ? fallback : JSON.parse(v); } catch (e) { return fallback; }
+    }
+    function save(key, value) { try { win.localStorage.setItem('signal.' + key, JSON.stringify(value)); } catch (e) {} }
+
+    var WARMTH = ['Off', 'Warm', 'Warmer', 'Warmest'];
+    var SAVER = [['Off', 0], ['After 2 minutes', 2], ['After 5 minutes', 5], ['After 10 minutes', 10]];
+    var prefs = { warmth:load('warmth', 0), clock24:load('clock24', true), saver:load('saver', 1), last:load('last', null) };
+    if (load('warmth', null) === null) {
+      /* Carry over the warmth chosen in the first launcher version. */
+      try { var legacy = parseInt(win.localStorage.getItem('signal_display_warmth'), 10); if (legacy > 0) { prefs.warmth = legacy; } } catch (e) {}
+    }
+    if (!(prefs.warmth >= 0 && prefs.warmth < WARMTH.length)) { prefs.warmth = 0; }
+    if (!(prefs.saver >= 0 && prefs.saver < SAVER.length)) { prefs.saver = 1; }
+
+    /* Fire TV apps. Names are used for messages and for apps without a banner; Amazon system packages are hidden. */
+    var NAMES = {
+      'com.netflix.ninja':'Netflix', 'com.amazon.firetv.youtube':'YouTube', 'com.disney.disneyplus':'Disney+', 'com.amazon.firebat':'Prime Video',
+      'uk.co.bbc.iplayer':'BBC iPlayer', 'air.ITVMobilePlayer':'ITVX', 'com.channel4.ondemand':'Channel 4', 'com.bskyb.nowtv.beta':'NOW',
+      'com.spotify.tv.android':'Spotify', 'tv.twitch.android.viewer':'Twitch', 'com.amazon.bueller.music':'Amazon Music', 'org.jellyfin.androidtv':'Jellyfin',
+      'com.github.damontecres.wholphin':'Wholphin', 'com.azone.aircast':'AirScreen', 'com.esaba.downloader':'Downloader', 'com.nordvpn.android':'NordVPN',
+      'hideme.android.vpn.noPlayStore':'hide.me VPN'
+    };
+    var ORDER = ['com.netflix.ninja', 'com.amazon.firetv.youtube', 'com.disney.disneyplus', 'com.amazon.firebat', 'uk.co.bbc.iplayer',
+      'air.ITVMobilePlayer', 'com.channel4.ondemand', 'com.bskyb.nowtv.beta', 'com.spotify.tv.android', 'tv.twitch.android.viewer', 'com.amazon.bueller.music'];
+    function appItem(pkg) {
+      var name = NAMES[pkg];
+      if (!name) {
+        if (pkg.indexOf('com.amazon.') === 0) { return null; }
+        name = pkg.split('.').pop(); name = name.charAt(0).toUpperCase() + name.slice(1);
+      }
+      return { id:pkg, kind:'app', pkg:pkg, name:name };
+    }
+    function buildApps(pkgs) {
+      var items = [], seen = {}, i, it, rest = [];
+      for (i = 0; i < ORDER.length; i++) { if (pkgs.indexOf(ORDER[i]) >= 0) { items.push(appItem(ORDER[i])); seen[ORDER[i]] = 1; } }
+      for (i = 0; i < pkgs.length; i++) { if (!seen[pkgs[i]]) { it = appItem(pkgs[i]); if (it) { rest.push(it); } seen[pkgs[i]] = 1; } }
+      rest.sort(function (a, b) { return a.name.toLowerCase() < b.name.toLowerCase() ? -1 : 1; });
+      return items.concat(rest);
+    }
+
+    var HDMI = '<svg viewBox="0 0 24 24"><path d="M2.5 8h19v5l-2.5 3.5h-14L2.5 13z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/><path d="M7 11.5h10" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>';
+    var AERIAL = '<svg viewBox="0 0 24 24"><rect x="2.5" y="7.5" width="19" height="13" rx="2" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M8 2.5l4 4.5 4-4.5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+    /* The Fire TV Stick is in HDMI 4 (source 10) and is reached through its apps. */
+    var INPUTS = [
+      { id:'hdmi1', kind:'source', index:7, name:'HDMI 1', icon:HDMI },
+      { id:'hdmi2', kind:'source', index:8, name:'HDMI 2', icon:HDMI },
+      { id:'hdmi3', kind:'source', index:9, name:'HDMI 3', icon:HDMI },
+      { id:'tuner', kind:'source', index:0, name:'Live TV', icon:AERIAL }
+    ];
+    var FIRE_TV = { id:'hdmi4', kind:'source', index:10, name:'Fire TV' };
+    var COLS = 5, VISIBLE_ROWS = 3, STEP_X = 14.7, STEP_Y = 8.84;
+    var ROWS = [{ title:'Apps', items:[], note:'', loading:true }, { title:'Inputs', items:INPUTS }];
+    var state = { zone:'rows', row:0, cols:[0, 0], overlay:null, settingsIndex:0, saverOn:false };
+    var lastFocus = null;
+
+    function logo(it) { return '/logos/' + encodeURIComponent(it.pkg) + '.jpg'; }
+    function face(it) {
+      /* The app's own banner; if it has none, its name on a plain tile. */
+      return '<img src="' + logo(it) + '" alt="" onerror="this.parentNode.className+=\' plain\';this.parentNode.removeChild(this)"><span>' + esc(it.name) + '</span>';
+    }
+    function renderApps() {
+      var row = ROWS[0], html = '<div class="grid" id="grid">', i, n = row.items.length;
+      if (!n && row.loading) { for (i = 0; i < 10; i++) { html += '<div class="app skel" style="left:' + (i % COLS) * STEP_X + 'rem;top:' + Math.floor(i / COLS) * STEP_Y + 'rem"><div class="face"></div></div>'; } }
+      for (i = 0; i < n; i++) {
+        html += '<div class="app" id="cell-0-' + i + '" data-row="0" data-col="' + i + '" style="left:' + (i % COLS) * STEP_X + 'rem;top:' + Math.floor(i / COLS) * STEP_Y + 'rem">' +
+          '<div class="face">' + face(row.items[i]) + '</div><div class="ring"></div></div>';
+      }
+      html += '</div>';
+      if (!n && !row.loading) { html = '<div class="note">' + esc(row.note || '') + '</div>'; }
+      $('apps').innerHTML = html;
+    }
+    function renderInputs() {
+      var html = '', i, it;
+      for (i = 0; i < INPUTS.length; i++) {
+        it = INPUTS[i];
+        html += '<span class="pill" id="cell-1-' + i + '" data-row="1" data-col="' + i + '">' + it.icon + esc(it.name) + '</span>';
+      }
+      $('inputs').innerHTML = html;
+    }
+    function renderRows() { renderApps(); renderInputs(); lastFocus = null; }
+
+    var touched = false;
+    function transform(el, v) { if (el) { el.style.webkitTransform = v; el.style.transform = v; } }
+    function current() { return ROWS[state.row].items[state.cols[state.row]] || null; }
+    function paint() {
+      var el, gridRows, focusRow, first;
+      if (lastFocus) { setClass(lastFocus, lastFocus.className.replace(' focused', '')); lastFocus = null; }
+      setClass($('chip-settings'), state.zone === 'top' ? 'chip focused' : 'chip');
+      if (state.zone === 'rows') {
+        el = $('cell-' + state.row + '-' + state.cols[state.row]);
+        if (el) { setClass(el, el.className + ' focused'); lastFocus = el; }
+      }
+      gridRows = Math.ceil(ROWS[0].items.length / COLS);
+      focusRow = state.row === 0 ? Math.floor(state.cols[0] / COLS) : gridRows - 1;
+      first = Math.max(0, Math.min(focusRow - (VISIBLE_ROWS - 1), gridRows - VISIBLE_ROWS));
+      transform($('grid'), 'translateY(' + (-first * STEP_Y) + 'rem)');
+    }
+    function move(dx, dy) {
+      var apps = ROWS[0].items.length, i, col;
+      if (state.zone === 'top') { if (dy > 0) { state.zone = 'rows'; } paint(); return; }
+      if (state.row === 0) {
+        i = state.cols[0]; col = i % COLS;
+        if (dx) { if (col + dx >= 0 && col + dx < COLS && i + dx < apps) { state.cols[0] = i + dx; } }
+        else if (dy < 0) { if (i - COLS >= 0) { state.cols[0] = i - COLS; } else { state.zone = 'top'; } }
+        else if (dy > 0) {
+          if (i + COLS < apps) { state.cols[0] = i + COLS; }
+          else if (Math.floor(i / COLS) < Math.floor((apps - 1) / COLS)) { state.cols[0] = apps - 1; }
+          else { state.row = 1; }
+        }
+      } else {
+        if (dx) { state.cols[1] = Math.max(0, Math.min(INPUTS.length - 1, state.cols[1] + dx)); }
+        else if (dy < 0) { if (apps) { state.row = 0; } else { state.zone = 'top'; } }
+      }
+      paint();
+    }
+    function focusId(id) {
+      var r, c;
+      for (r = 0; r < ROWS.length; r++) { for (c = 0; c < ROWS[r].items.length; c++) {
+        if (ROWS[r].items[c].id === id) { state.zone = 'rows'; state.row = r; state.cols[r] = c; return true; }
+      } }
+      return false;
+    }
+
+    var toastTimer = null;
+    function toast(text) {
+      var el = $('toast'); el.textContent = text; setClass(el, 'toast show');
+      if (toastTimer) { win.clearTimeout(toastTimer); }
+      toastTimer = win.setTimeout(function () { setClass(el, 'toast'); }, 2800);
+    }
+    var launchTimer = null;
+    function showLaunch(it) {
+      var art = $('launch-art');
+      if (it.kind === 'app') { setClass(art, 'launch-art'); art.innerHTML = face(it); }
+      else { setClass(art, 'launch-art plain'); art.textContent = it.name; }
+      setClass($('launch'), 'launch show');
+      if (launchTimer) { win.clearTimeout(launchTimer); }
+      /* The TV closes this page once it has switched; recover if it does not. */
+      launchTimer = win.setTimeout(hideLaunch, 6000);
+    }
+    function hideLaunch() { setClass($('launch'), 'launch'); if (launchTimer) { win.clearTimeout(launchTimer); launchTimer = null; } }
+    function request(url, done) {
+      var xhr = new XMLHttpRequest();
+      xhr.onreadystatechange = function () {
+        if (xhr.readyState !== 4) { return; }
+        var data = null;
+        if (xhr.status === 200) { try { data = JSON.parse(xhr.responseText); } catch (e) {} }
+        if (done) { done(data); }
+      };
+      xhr.open('GET', url, true); xhr.send(null);
+    }
+    var actions = [];
+    function launch(it) {
+      if (!it) { return; }
+      prefs.last = it.id; save('last', it.id);
+      var url = it.kind === 'app' ? '/cgi-bin/firetv?op=launch&pkg=' + encodeURIComponent(it.pkg) : '/cgi-bin/action?name=source&index=' + encodeURIComponent(it.index);
+      showLaunch(it);
+      actions.push(url);
+      request(url, function (d) { if (!d || !d.ok) { hideLaunch(); toast(d && d.error ? d.error : 'The TV did not respond.'); } });
+    }
+    function launchPkg(pkg) {
+      var i, apps = ROWS[0].items;
+      for (i = 0; i < apps.length; i++) { if (apps[i].pkg === pkg) { launch(apps[i]); return; } }
+      toast('That app is not installed on the Fire TV.');
+    }
+    function setApps(pkgs, note) {
+      /* Before the first key press, land on the last-used item or the first app. */
+      var keep = touched && state.zone === 'rows' && current() ? current().id : prefs.last;
+      if (pkgs) { ROWS[0].items = buildApps(pkgs); }
+      ROWS[0].note = note; ROWS[0].loading = !pkgs && !note;
+      renderRows();
+      state.cols[0] = Math.min(state.cols[0], Math.max(0, ROWS[0].items.length - 1));
+      if (!(keep && focusId(keep))) {
+        if (!touched && ROWS[0].items.length) { state.row = 0; state.cols[0] = 0; }
+        else if (!ROWS[state.row].items.length) { state.row = 1; }
+      }
+      paint();
+    }
+    function loadApps(op) {
+      request('/cgi-bin/firetv?op=' + (op || 'apps'), function (d) {
+        var pkgs = [], i;
+        if (d && d.ok && d.apps) {
+          for (i = 0; i < d.apps.length; i++) { pkgs.push(d.apps[i].pkg); }
+          save('apps', pkgs); setApps(pkgs, '');
+          if (op === 'refresh') { toast('Fire TV apps updated'); }
+        } else if (!ROWS[0].items.length) {
+          setApps(null, 'Fire TV apps are unavailable. Press 4 for the Fire TV, or refresh in Settings.');
+        } else if (op === 'refresh') { toast('Fire TV did not respond'); }
+      });
+    }
+
+    /* Settings */
+    function settingRows() {
+      return [
+        { name:'Home-screen warmth', value:WARMTH[prefs.warmth], adjust:true },
+        { name:'Clock', value:prefs.clock24 ? '24-hour' : '12-hour', adjust:true },
+        { name:'Screensaver', value:SAVER[prefs.saver][0], adjust:true },
+        { name:'Refresh Fire TV apps', value:'Press OK', adjust:false }
+      ];
+    }
+    function renderSettings() {
+      var rows = settingRows(), html = '', i, v;
+      for (i = 0; i < rows.length; i++) {
+        v = rows[i].adjust ? '<b>‹</b>' + esc(rows[i].value) + '<b>›</b>' : esc(rows[i].value);
+        html += '<div class="opt' + (i === state.settingsIndex ? ' focused' : '') + '" id="opt-' + i + '">' + esc(rows[i].name) + '<span class="opt-value">' + v + '</span></div>';
+      }
+      $('settings-list').innerHTML = html;
+    }
+    function wrap(v, n) { return (v % n + n) % n; }
+    function adjust(dir) {
+      var i = state.settingsIndex;
+      if (i === 0) { prefs.warmth = wrap(prefs.warmth + dir, WARMTH.length); save('warmth', prefs.warmth); applyWarmth(); }
+      else if (i === 1) { prefs.clock24 = !prefs.clock24; save('clock24', prefs.clock24); tick(); }
+      else if (i === 2) { prefs.saver = wrap(prefs.saver + dir, SAVER.length); save('saver', prefs.saver); resetIdle(); }
+      else if (i === 3 && dir === 0) { toast('Asking the Fire TV…'); loadApps('refresh'); }
+      renderSettings();
+    }
+    function openSettings() { state.overlay = 'settings'; state.settingsIndex = 0; renderSettings(); setClass($('settings-sheet'), 'sheet open'); setClass($('scrim'), 'scrim show'); }
+    function closeSettings() { state.overlay = null; setClass($('settings-sheet'), 'sheet'); setClass($('scrim'), 'scrim'); paint(); }
+    function applyWarmth() { setClass($('warmth'), prefs.warmth ? 'warmth l' + prefs.warmth : 'warmth'); }
+
+    /* Clock & screensaver */
+    var DAYS = ['Sunday','Monday','Tuesday','Wednesday','Thursday','Friday','Saturday'];
+    var MONTHS = ['January','February','March','April','May','June','July','August','September','October','November','December'];
+    function timeText(d) {
+      if (prefs.clock24) { return pad(d.getHours()) + ':' + pad(d.getMinutes()); }
+      return (d.getHours() % 12 || 12) + ':' + pad(d.getMinutes()) + (d.getHours() < 12 ? ' am' : ' pm');
+    }
+    function tick() {
+      var d = new Date(), day = DAYS[d.getDay()] + ' ' + d.getDate() + ' ' + MONTHS[d.getMonth()];
+      $('clock').textContent = timeText(d);
+      $('date').textContent = day;
+      if (state.saverOn) { $('saver-time').textContent = timeText(d); $('saver-date').textContent = day; }
+    }
+    var idleTimer = null, saverMove = null;
+    function resetIdle() {
+      if (idleTimer) { win.clearTimeout(idleTimer); idleTimer = null; }
+      var m = SAVER[prefs.saver][1];
+      if (m) { idleTimer = win.setTimeout(showSaver, m * 60000); }
+    }
+    function placeSaver() {
+      var b = $('saver-box');
+      b.style.opacity = '0';
+      win.setTimeout(function () { b.style.left = (3 + Math.floor(Math.random() * 44)) + 'rem'; b.style.top = (3 + Math.floor(Math.random() * 28)) + 'rem'; b.style.opacity = '1'; }, 1200);
+    }
+    function showSaver() { state.saverOn = true; placeSaver(); tick(); setClass($('saver'), 'saver on'); saverMove = win.setInterval(placeSaver, 60000); }
+    function hideSaver() { state.saverOn = false; setClass($('saver'), 'saver'); if (saverMove) { win.clearInterval(saverMove); saverMove = null; } resetIdle(); }
+
+    /* Remote */
+    var K = { LEFT:37, UP:38, RIGHT:39, DOWN:40, OK:13, RED:win.VK_RED || 403, GREEN:win.VK_GREEN || 404, YELLOW:win.VK_YELLOW || 405, BLUE:win.VK_BLUE || 406 };
+    var NUMBER_KEYS = [INPUTS[3], INPUTS[0], INPUTS[1], INPUTS[2], FIRE_TV]; /* 0 Live TV, 1-3 HDMI, 4 Fire TV */
+    function isBack(c) { return c === 8 || c === 27 || c === 461 || c === 10009; }
+    function shortcut(c) {
+      if (c === K.RED) { launchPkg('com.netflix.ninja'); return true; }
+      if (c === K.GREEN) { launchPkg('com.amazon.firetv.youtube'); return true; }
+      if (c === K.YELLOW) { launchPkg('com.disney.disneyplus'); return true; }
+      if (c === K.BLUE) { openSettings(); return true; }
+      if (c >= 96 && c <= 100) { c -= 48; }
+      if (c >= 48 && c <= 52) { launch(NUMBER_KEYS[c - 48]); return true; }
+      return false;
+    }
+    function handleKey(c) {
+      if (state.saverOn) { hideSaver(); return true; }
+      resetIdle(); touched = true;
+      if (launchTimer) { hideLaunch(); }
+      if (state.overlay === 'settings') {
+        if (isBack(c)) { closeSettings(); }
+        else if (c === K.UP) { state.settingsIndex = Math.max(0, state.settingsIndex - 1); renderSettings(); }
+        else if (c === K.DOWN) { state.settingsIndex = Math.min(settingRows().length - 1, state.settingsIndex + 1); renderSettings(); }
+        else if (c === K.LEFT) { adjust(-1); }
+        else if (c === K.RIGHT) { adjust(1); }
+        else if (c === K.OK) { adjust(state.settingsIndex === 3 ? 0 : 1); }
+        else { return shortcut(c); }
+        return true;
+      }
+      if (isBack(c)) {
+        state.zone = 'rows'; state.row = ROWS[0].items.length ? 0 : 1; state.cols[state.row] = 0;
+        paint(); return true;
+      }
+      if (c === K.LEFT) { move(-1, 0); }
+      else if (c === K.RIGHT) { move(1, 0); }
+      else if (c === K.UP) { move(0, -1); }
+      else if (c === K.DOWN) { move(0, 1); }
+      else if (c === K.OK) { if (state.zone === 'top') { openSettings(); } else { launch(current()); } }
+      else { return shortcut(c); }
+      return true;
+    }
+    doc.onkeydown = function (e) {
+      e = e || win.event;
+      if (handleKey(e.keyCode || e.which)) { if (e.preventDefault) { e.preventDefault(); } e.returnValue = false; return false; }
+      return true;
+    };
+    doc.onclick = function (e) {
+      e = e || win.event;
+      var el = e.target || e.srcElement, r;
+      if (state.saverOn) { hideSaver(); return; }
+      resetIdle();
+      while (el && el !== doc.body) {
+        r = el.getAttribute ? el.getAttribute('data-row') : null;
+        if (r !== null && r !== undefined && r !== '') { state.zone = 'rows'; state.row = +r; state.cols[+r] = +el.getAttribute('data-col'); paint(); launch(current()); return; }
+        if (el.id === 'chip-settings') { openSettings(); return; }
+        if (el.id === 'scrim') { closeSettings(); return; }
+        if (el.id && el.id.indexOf('opt-') === 0) { state.settingsIndex = +el.id.slice(4); adjust(state.settingsIndex === 3 ? 0 : 1); return; }
+        el = el.parentNode;
+      }
+    };
+    function fit() {
+      var w = win.innerWidth || 1280, h = win.innerHeight || 720;
+      doc.documentElement.style.fontSize = (Math.round(1600 * Math.min(w / 1280, h / 720)) / 100) + 'px';
+    }
+    win.onresize = fit;
+
+    fit(); applyWarmth();
+    var cached = load('apps', null);
+    setApps(cached && cached.length ? cached : null, '');
+    loadApps();
+    tick(); win.setInterval(tick, 1000);
+    resetIdle();
+    request('/cgi-bin/action?name=home', null); /* stop the TV's own Netflix if left running */
+    request('/cgi-bin/firetv?op=park', null); /* silence the Fire TV playing behind this page */
+
+    win.SignalApp = { state:state, rows:ROWS, key:handleKey, actions:actions, prefs:prefs };
+  }());
+  </script>
+</body>
+</html>

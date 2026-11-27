@@ -1,0 +1,102 @@
+#!/bin/sh
+
+COMMAND=""
+ACTION=""
+CLOSE_BROWSER=0
+
+case "$QUERY_STRING" in
+    *name=netflix*)
+        ACTION='netflix'
+        # Trigger native Netflix via DIAL service on port 56789
+        if [ -x /data/codex-runtime/busybox ]; then
+            /data/codex-runtime/busybox wget -q -O /dev/null --post-data='' http://127.0.0.1:56789/apps/Netflix >/dev/null 2>&1 &
+        else
+            wget -q -O /dev/null --post-data='' http://127.0.0.1:56789/apps/Netflix >/dev/null 2>&1 &
+        fi
+        CLOSE_BROWSER=1
+        ;;
+    *name=home*)
+        ACTION='home'
+        # Pressing Internet while Netflix plays leaves Netflix running behind the
+        # home screen (12-19% CPU measured). Stop it via DIAL; it relaunches normally.
+        if [ -x /data/codex-runtime/busybox ]; then BB=/data/codex-runtime/busybox; else BB=busybox; fi
+        STATE=$($BB wget -q -T 2 -O - http://127.0.0.1:56789/apps/Netflix 2>/dev/null | grep -o '<state>[a-z]*' | cut -d'>' -f2)
+        if [ "$STATE" = running ]; then
+            printf 'DELETE /apps/Netflix/run HTTP/1.1\r\nHost: 127.0.0.1:56789\r\nContent-Length: 0\r\nConnection: close\r\n\r\n' \
+                | $BB nc -w 3 127.0.0.1 56789 >/dev/null 2>&1
+            NATIVE=true
+        else
+            NATIVE=false
+        fi
+        ;;
+    *name=youtube*)
+        ACTION='youtube'
+        # Prefer the TV's own YouTube app via DIAL (as for Netflix). If the app is
+        # not registered, tell the page to fall back to the YouTube web client.
+        if [ -x /data/codex-runtime/busybox ]; then WGET="/data/codex-runtime/busybox wget"; else WGET=wget; fi
+        # The TV lists YouTube in DIAL but may refuse to start it (HTTP 503 on
+        # this model); only a successful launch counts as native.
+        if $WGET -q -T 4 -O /dev/null --post-data='' http://127.0.0.1:56789/apps/YouTube >/dev/null 2>&1; then
+            NATIVE=true
+        else
+            NATIVE=false
+        fi
+        ;;
+    *name=firestick*)
+        # The Fire TV Stick is in HDMI 4 (CEC 4.0.0.0), source index 10 on Aurora
+        COMMAND='SELECTSOURCE 10'
+        ACTION='firestick'
+        CLOSE_BROWSER=1
+        ;;
+    *name=source*)
+        ACTION='source'
+        # Parse index param if provided, e.g. name=source&index=8 or name=source%26index=8
+        SRC_IDX=$(echo "$QUERY_STRING" | sed -n 's/.*[?&%]26*index[=%]3D*\([0-9]\{1,2\}\).*/\1/p')
+        [ -z "$SRC_IDX" ] && SRC_IDX=$(echo "$QUERY_STRING" | sed -n 's/.*index=\([0-9]\{1,2\}\).*/\1/p')
+        if [ -n "$SRC_IDX" ]; then
+            COMMAND="SELECTSOURCE $SRC_IDX"
+        fi
+        CLOSE_BROWSER=1
+        ;;
+    *name=tv*)
+        COMMAND='SELECTSOURCE 0'
+        ACTION='tv'
+        CLOSE_BROWSER=1
+        ;;
+    *)
+        echo 'Status: 400 Bad Request'
+        echo 'Content-Type: application/json'
+        echo 'Cache-Control: no-store'
+        echo
+        echo '{"ok":false,"error":"unsupported action"}'
+        exit 0
+        ;;
+esac
+
+echo 'Content-Type: application/json'
+echo 'Cache-Control: no-store'
+echo
+echo "{\"ok\":true,\"action\":\"$ACTION\",\"native\":${NATIVE:-true}}"
+
+# Background execution: switch source in Aurora and dismiss browser so video layer is visible
+(
+    if [ -n "$COMMAND" ]; then
+        if [ -x /data/codex-runtime/busybox ]; then
+            NC="/data/codex-runtime/busybox nc"
+        elif [ -x /data/codex-runtime/bin/nc ]; then
+            NC=/data/codex-runtime/bin/nc
+        else
+            NC=nc
+        fi
+        printf '%s\n' "$COMMAND" | $NC -w 1 127.0.0.1 1986 >/dev/null 2>&1
+    fi
+
+    if [ "$CLOSE_BROWSER" = "1" ]; then
+        # Allow web page 1 second to receive HTTP response and show transition toast
+        sleep 1
+        killall opera_omi >/dev/null 2>&1
+    fi
+) &
+
+
+
