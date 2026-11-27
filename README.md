@@ -175,3 +175,7 @@ the TV with `mb120_browser.py --expression` and `requestAnimationFrame`.
 
 Not affiliated with Vestel, Toshiba, Amazon or any app vendor. App banners
 are copied from your own device at setup time and are not included here.
+
+## Licence
+
+MIT, see `LICENSE`.
