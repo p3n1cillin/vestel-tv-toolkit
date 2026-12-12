@@ -46,7 +46,7 @@ class Handler(SimpleHTTPRequestHandler):
             return
         if url.path == "/cgi-bin/firetv":
             query = parse_qs(url.query)
-            if query.get("op", [""])[0] == "park":
+            if query.get("op", [""])[0] in ("park", "home"):
                 self._json({"ok": True})
                 return
             if query.get("op", [""])[0] == "launch":

@@ -3,6 +3,7 @@
 #   ?op=apps            installed launcher apps (cached on the TV)
 #   ?op=refresh         re-read the app list from the stick
 #   ?op=launch&pkg=PKG  open PKG on the stick and switch the TV to HDMI 4
+#   ?op=home            show the Fire TV's own home screen on HDMI 4
 #   ?op=park            silence the stick behind the home screen
 # The stick is found again by its DIAL UUID if its address changes.
 
@@ -11,6 +12,7 @@ ADB=/data/codex-runtime/mb120_adb
 KEY=/data/codex-ssh/firetv.adbkey
 CONF=/data/codex-ssh/firetv.conf
 CACHE=/data/codex-ssh/firetv-apps.txt
+FROM_SIGNAL=/tmp/firetv-from-signal   # read by firetv-watch.sh: Back returns here
 HDMI_INDEX=10
 PARK='com.amazon.ftv.screensaver/androidx.test.core.app.InstrumentationActivityInvoker$EmptyActivity'
 
@@ -77,11 +79,24 @@ case "$OP" in
             *)  START="monkey -p $PKG -c android.intent.category.LEANBACK_LAUNCHER 1" ;;
         esac
         # Switch input first so the picture is ready when the app opens.
+        : > "$FROM_SIGNAL"
         printf 'SELECTSOURCE %s\n' "$HDMI_INDEX" | $BB nc -w 1 127.0.0.1 1986 >/dev/null 2>&1
         if adb 15 "input keyevent KEYCODE_WAKEUP; $START" >/dev/null; then
             reply "{\"ok\":true,\"pkg\":\"$PKG\"}"
         else
-            reply '{"ok":false,"error":"Fire TV did not respond; showing HDMI 1"}'
+            reply '{"ok":false,"error":"Fire TV did not respond; showing HDMI 4"}'
+        fi
+        ( sleep 1; killall opera_omi ) </dev/null >/dev/null 2>&1 &
+        ;;
+    home)
+        # Hand the screen to the stick: its own home screen, and Home/Back on the
+        # Fire remote then stay on the Fire TV.
+        rm -f "$FROM_SIGNAL"
+        printf 'SELECTSOURCE %s\n' "$HDMI_INDEX" | $BB nc -w 1 127.0.0.1 1986 >/dev/null 2>&1
+        if adb 15 'input keyevent KEYCODE_WAKEUP; input keyevent KEYCODE_HOME' >/dev/null; then
+            reply '{"ok":true}'
+        else
+            reply '{"ok":false,"error":"Fire TV did not respond; showing HDMI 4"}'
         fi
         ( sleep 1; killall opera_omi ) </dev/null >/dev/null 2>&1 &
         ;;

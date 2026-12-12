@@ -164,14 +164,17 @@
 
     var HDMI = '<svg viewBox="0 0 24 24"><path d="M2.5 8h19v5l-2.5 3.5h-14L2.5 13z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/><path d="M7 11.5h10" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>';
     var AERIAL = '<svg viewBox="0 0 24 24"><rect x="2.5" y="7.5" width="19" height="13" rx="2" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M8 2.5l4 4.5 4-4.5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>';
-    /* The Fire TV Stick is in HDMI 4 (source 10) and is reached through its apps. */
+    var STICK = '<svg viewBox="0 0 24 24"><rect x="2.5" y="5.5" width="19" height="13" rx="2.5" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M10 9.2v5.6l4.6-2.8z" fill="currentColor"/></svg>';
+    /* The Fire TV Stick is in HDMI 4 (source 10). Its pill opens the stick's own
+       home screen; after that, Home on the Fire remote stays on the Fire TV. */
+    var FIRE_TV = { id:'firetv', kind:'firetv', index:10, name:'Fire TV', icon:STICK };
     var INPUTS = [
+      FIRE_TV,
       { id:'hdmi1', kind:'source', index:7, name:'HDMI 1', icon:HDMI },
       { id:'hdmi2', kind:'source', index:8, name:'HDMI 2', icon:HDMI },
       { id:'hdmi3', kind:'source', index:9, name:'HDMI 3', icon:HDMI },
       { id:'tuner', kind:'source', index:0, name:'Live TV', icon:AERIAL }
     ];
-    var FIRE_TV = { id:'hdmi4', kind:'source', index:10, name:'Fire TV' };
     var COLS = 5, VISIBLE_ROWS = 3, STEP_X = 14.7, STEP_Y = 8.84;
     var ROWS = [{ title:'Apps', items:[], note:'', loading:true }, { title:'Inputs', items:INPUTS }];
     var state = { zone:'rows', row:0, cols:[0, 0], overlay:null, settingsIndex:0, saverOn:false };
@@ -276,7 +279,8 @@
     function launch(it) {
       if (!it) { return; }
       prefs.last = it.id; save('last', it.id);
-      var url = it.kind === 'app' ? '/cgi-bin/firetv?op=launch&pkg=' + encodeURIComponent(it.pkg) : '/cgi-bin/action?name=source&index=' + encodeURIComponent(it.index);
+      var url = it.kind === 'app' ? '/cgi-bin/firetv?op=launch&pkg=' + encodeURIComponent(it.pkg) :
+        it.kind === 'firetv' ? '/cgi-bin/firetv?op=home' : '/cgi-bin/action?name=source&index=' + encodeURIComponent(it.index);
       showLaunch(it);
       actions.push(url);
       request(url, function (d) { if (!d || !d.ok) { hideLaunch(); toast(d && d.error ? d.error : 'The TV did not respond.'); } });
@@ -371,7 +375,7 @@
 
     /* Remote */
     var K = { LEFT:37, UP:38, RIGHT:39, DOWN:40, OK:13, RED:win.VK_RED || 403, GREEN:win.VK_GREEN || 404, YELLOW:win.VK_YELLOW || 405, BLUE:win.VK_BLUE || 406 };
-    var NUMBER_KEYS = [INPUTS[3], INPUTS[0], INPUTS[1], INPUTS[2], FIRE_TV]; /* 0 Live TV, 1-3 HDMI, 4 Fire TV */
+    var NUMBER_KEYS = [INPUTS[4], INPUTS[1], INPUTS[2], INPUTS[3], FIRE_TV]; /* 0 Live TV, 1-3 HDMI, 4 Fire TV */
     function isBack(c) { return c === 8 || c === 27 || c === 461 || c === 10009; }
     function shortcut(c) {
       if (c === K.RED) { launchPkg('com.netflix.ninja'); return true; }

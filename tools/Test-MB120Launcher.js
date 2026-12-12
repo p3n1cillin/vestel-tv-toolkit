@@ -54,8 +54,8 @@ assert.strictEqual(app.rows[0].items.map(i => i.name).join(),
   'Netflix,YouTube,Disney+,Prime Video,BBC iPlayer,Amazon Music,Downloader,Jellyfin');
 assert.strictEqual(app.rows.map(r => r.title).join(), 'Apps,Inputs');
 assert.strictEqual(focused(), 'com.netflix.ninja', 'starts on the first app');
-assert.ok(element('inputs').innerHTML.indexOf('cell-1-3') > 0, 'HDMI 1-3 and Live TV rendered');
-assert.ok(element('inputs').innerHTML.indexOf('cell-1-4') < 0, 'Fire TV is reached through its apps, AV/VGA removed');
+assert.ok(element('inputs').innerHTML.indexOf('cell-1-4') > 0, 'Fire TV, HDMI 1-3 and Live TV rendered');
+assert.ok(element('inputs').innerHTML.indexOf('cell-1-5') < 0, 'AV/VGA removed');
 assert.ok(element('apps').innerHTML.indexOf('/logos/com.netflix.ninja.jpg') > 0, 'apps show their own banners');
 assert.ok(requests.indexOf('/cgi-bin/action?name=home') >= 0, 'home load stops a backgrounded TV Netflix');
 assert.strictEqual(document.documentElement.style.fontSize, '16px');
@@ -65,8 +65,9 @@ key(39); key(39); assert.strictEqual(focused(), 'com.disney.disneyplus');
 key(13); assert.strictEqual(last(), '/cgi-bin/firetv?op=launch&pkg=com.disney.disneyplus');
 assert.strictEqual(JSON.parse(storage['signal.last']), 'com.disney.disneyplus');
 key(40); assert.strictEqual(focused(), 'org.jellyfin.androidtv', 'down moves through the app grid');
-key(40); assert.strictEqual(focused(), 'hdmi1', 'then to the inputs');
-key(39); key(39); key(13); assert.strictEqual(last(), '/cgi-bin/action?name=source&index=9');
+key(40); assert.strictEqual(focused(), 'firetv', 'then to the inputs, Fire TV first');
+key(13); assert.strictEqual(last(), '/cgi-bin/firetv?op=home', 'Fire TV opens the stick\'s own home screen');
+key(39); key(39); key(39); key(13); assert.strictEqual(last(), '/cgi-bin/action?name=source&index=9');
 key(38); assert.strictEqual(focused(), 'org.jellyfin.androidtv');
 key(38); key(38); assert.strictEqual(focused(), 'settings-chip');
 key(40); assert.strictEqual(focused(), 'com.disney.disneyplus');
@@ -77,7 +78,7 @@ key(404); assert.strictEqual(last(), '/cgi-bin/firetv?op=launch&pkg=com.amazon.f
 key(405); assert.strictEqual(last(), '/cgi-bin/firetv?op=launch&pkg=com.disney.disneyplus');
 key(50); assert.strictEqual(last(), '/cgi-bin/action?name=source&index=8');
 key(48); assert.strictEqual(last(), '/cgi-bin/action?name=source&index=0');
-key(52); assert.strictEqual(last(), '/cgi-bin/action?name=source&index=10', '4 is the Fire TV on HDMI 4');
+key(52); assert.strictEqual(last(), '/cgi-bin/firetv?op=home', '4 is the Fire TV on HDMI 4');
 
 // Settings sheet.
 key(406); assert.strictEqual(app.state.overlay, 'settings');

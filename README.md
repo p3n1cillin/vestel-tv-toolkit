@@ -20,9 +20,11 @@ much of this should carry over, but **only the MB120 has been tested**.
 - **Fire TV integration**: picking an app opens it on the Fire TV Stick and
   switches the TV to the stick's input. A tiny static ARM ADB client
   (`firetv/mb120_adb.c`) runs on the TV itself, so no PC is needed day to day.
-- **Back goes home**: backing out of a Fire TV app returns to the Signal home
-  screen, not Amazon's, and the stick is parked on a silent blank screen so
-  its autoplaying trailers aren't heard behind the page.
+- **Back goes home, Home goes to the Fire TV**: backing out of a Fire TV app
+  opened from Signal returns to the Signal home screen. Pressing Home on the
+  Fire remote (or the Fire TV button) hands the screen to the stick's own home
+  screen and leaves it there. Behind Signal the stick is parked on a silent
+  blank screen so its autoplaying trailers aren't heard.
 - **Responsive on old hardware**: no animations or shadows during navigation.
   On this browser those added 400-800 ms between a key press and the screen
   updating; without them a frame takes about 20 ms.
@@ -122,16 +124,17 @@ on a TV you own, and keep it on a trusted home network.
 | Back | Return to the first app (inside Fire TV apps, Back works as normal) |
 | Red / Green / Yellow | Netflix / YouTube / Disney+ |
 | Blue | Settings (warmth, clock, screensaver, refresh apps) |
-| 1-3, 4, 0 | HDMI 1-3, Fire TV, Live TV |
+| 1-3, 4, 0 | HDMI 1-3, Fire TV home, Live TV |
+| Home (Fire remote) | Fire TV home screen; Internet on the TV remote brings Signal back |
 
 ## Layout
 
 | Path | Purpose |
 | --- | --- |
 | `dist/index.html` | Home screen (ES5 + CSS, 1280x720) |
-| `tv-root/cgi-bin/` | TV-side endpoints: `action` (inputs), `firetv` (apps, launch, park), `status` |
+| `tv-root/cgi-bin/` | TV-side endpoints: `action` (inputs), `firetv` (apps, launch, home, park), `status` |
 | `tools/tv-start.sh` | Start-up script on the TV: SSH, web server, watchers, home screen at power-on |
-| `tools/firetv-watch.sh` | Returns to the home screen when Back leaves a Fire TV app |
+| `tools/firetv-watch.sh` | Tells Fire remote Home (show the Fire TV) from Back out of an app (return to Signal) |
 | `firetv/mb120_adb.c` | Minimal ADB-over-TCP client for the TV (RSA auth, shell, DIAL discovery) |
 | `tools/mb120_ssh.py` | SSH with the old algorithms Dropbear 2012 needs, pinned to your TV only |
 | `tools/mb120_browser.py` | Browser remote-debugging helper: open URLs, screenshots, cache refresh |

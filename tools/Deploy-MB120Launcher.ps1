@@ -88,7 +88,8 @@ if ($UIOnly) {
 Invoke-TvSsh --upload (Join-Path $projectRoot 'firmware\starturl.txt') /conf/browser/starturl.txt
 Invoke-TvSsh --upload (Join-Path $PSScriptRoot 'tv-start.sh') /data/codex-ssh/start.sh
 Invoke-TvSsh --upload (Join-Path $PSScriptRoot 'netwatch.sh') /data/codex-ssh/netwatch.sh
-Invoke-TvSsh 'chmod 700 /data/codex-ssh/start.sh /data/codex-ssh/netwatch.sh /data/codex-ui/cgi-bin/status /data/codex-ui/cgi-bin/action; chmod 660 /conf/browser/starturl.txt; chown root:1001 /conf/browser/starturl.txt 2>/dev/null; sh /data/codex-ssh/start.sh; sha256sum /data/codex-ui/index.html'
+Invoke-TvSsh --upload (Join-Path $PSScriptRoot 'firetv-watch.sh') /data/codex-ssh/firetv-watch.sh
+Invoke-TvSsh 'chmod 700 /data/codex-ssh/start.sh /data/codex-ssh/netwatch.sh /data/codex-ssh/firetv-watch.sh /data/codex-ui/cgi-bin/status /data/codex-ui/cgi-bin/action; chmod 660 /conf/browser/starturl.txt; chown root:1001 /conf/browser/starturl.txt 2>/dev/null; sh /data/codex-ssh/start.sh; sha256sum /data/codex-ui/index.html'
 
 Write-Host 'Launcher deployed to the TV.'
 Write-Host 'Press the Internet button on the TV remote to open it.'
